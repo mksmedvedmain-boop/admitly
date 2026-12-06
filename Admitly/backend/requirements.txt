@@ -8,3 +8,4 @@ sqlalchemy>=2.1,<3
 psycopg[binary]>=3.1  # драйвер для DATABASE_URL=postgresql:// (SQLAlchemy 2 берёт его по умолчанию; SQLite берётся из stdlib)
 pydantic>=2.12,<3
 stripe>=10,<12  # оплата Premium: без ключей STRIPE_SECRET_KEY приложение работает, модуль импортируется лениво
+httpx2>=0.28  # starlette.testclient для тестов (test_fixes, test_social)

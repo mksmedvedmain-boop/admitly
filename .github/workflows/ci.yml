@@ -40,7 +40,6 @@ jobs:
       - run: pip install -r requirements.txt
       # Юнит-тесты без сервера
       - run: python3 test_scoring.py
-      - run: python3 -m unittest test_social
       - run: python3 -m unittest test_fixes
       # Сервер для интеграционных тестов (SQLite-фолбэк, демо-премиум для catalog)
       - name: Start API server

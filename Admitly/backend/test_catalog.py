@@ -46,9 +46,9 @@ uid = user["id"]
 check("гость создан, isPremium=false", st == 200 and user["isPremium"] is False)
 
 st, deck, h = call("GET", f"/universities?user_id={uid}", guest="cat-" + RUN)
-check("колода: 330 вузов", st == 200 and len(deck) == 330, len(deck))
+check("колода: 402 вузов", st == 200 and len(deck) == 402, len(deck))
 ids = [u["id"] for u in deck]
-check("колода: id уникальны, дубля 200 нет", len(set(ids)) == 330 and 200 not in ids)
+check("колода: id уникальны, дубля 200 нет", len(set(ids)) == 402 and 200 not in ids)
 check("колода: заголовок X-Deck-Fallback=false", h.get("X-Deck-Fallback") == "false")
 st, ng, _ = call("GET", f"/universities?user_id={uid}")
 check("колода гостя без X-Guest-Token -> 401", st == 401, ng)
@@ -59,7 +59,7 @@ check("у каждого вуза есть matchScore и admissionReality",
 # фильтр без совпадений -> фолбэк
 st, u2, _ = call("POST", "/users", {"guestId": "cat2-" + RUN, "profile": {"continents": ["af"], "countries": ["Narnia"]}})
 st, deck2, h2 = call("GET", f"/universities?user_id={u2['id']}", guest="cat2-" + RUN)
-check("пустой фильтр -> фолбэк на весь каталог + заголовок true", st == 200 and len(deck2) == 330 and h2.get("X-Deck-Fallback") == "true")
+check("пустой фильтр -> фолбэк на весь каталог + заголовок true", st == 200 and len(deck2) == 402 and h2.get("X-Deck-Fallback") == "true")
 
 # один вуз
 st, one, _ = call("GET", f"/universities/201?user_id={uid}", guest="cat-" + RUN)
@@ -75,7 +75,7 @@ tok = reg.get("sessionToken"); rid = reg["id"]
 st, _, _ = call("GET", f"/universities?user_id={rid}")
 check("колода зарегистрированного без токена -> 401", st == 401)
 st, d, _ = call("GET", f"/universities?user_id={rid}", token=tok)
-check("колода с токеном -> 200", st == 200 and len(d) == 330)
+check("колода с токеном -> 200", st == 200 and len(d) == 402)
 st, _, _ = call("GET", f"/universities/201/why?user_id={rid}")
 check("why без токена -> 401", st == 401)
 st, w, _ = call("GET", f"/universities/201/why?user_id={rid}", token=tok)

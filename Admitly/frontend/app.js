@@ -1581,6 +1581,7 @@ let state = {
   currentUniId: null,
   activeTab: 'overview',
   matchFilter: 'all',
+  matchSort: 'match', // 'match' | 'deadline' | 'name' — порядок карточек в Liked Universities
   recentPasses: [],
   trackerView: 'tracker', // 'tracker' | 'roadmap' — какой вид открыт на экране Application Tracker
   trackerExpanded: new Set(), // id вузов с развёрнутой карточкой в Tracker (см. renderTrackerList)
@@ -1862,8 +1863,14 @@ const SCHOLARSHIP_AWARDS = {
   4: 'tuition', 19: 'award', 20: 'tuition', 44: 'award', 45: 'award', 47: 'tuition', 192: 'award',
   193: 'graduate', 292: 'tuition', 294: 'tuition', 298: 'tuition'
 };
+/* Ключ статуса финансирования — вынесен из grantBadge(), чтобы сводка
+   Liked Universities считала подтверждённые гранты по тем же данным,
+   что и бейдж на карточке (единый источник, без дублирования логики). */
+function grantKeyOf(u) {
+  return SCHOLARSHIP_AWARDS[u.id] || (UNI_DATA[u.id]?.[2] === 'full' ? 'need' : 'unknown');
+}
 function grantBadge(u) {
-  const key = SCHOLARSHIP_AWARDS[u.id] || (UNI_DATA[u.id]?.[2] === 'full' ? 'need' : 'unknown');
+  const key = grantKeyOf(u);
   const labels = {
     need: ['До 100% по финансовой нужде', 'Up to full demonstrated need'],
     award: ['Полный грант возможен', 'Full scholarship possible'],
@@ -5981,31 +5988,96 @@ function deadlineTypeLabel(type) {
   return ({ RD: ru ? 'основной приём' : 'regular decision', ED: ru ? 'ранний приём с обязательством' : 'early decision', EA: ru ? 'ранний приём' : 'early action' })[type] || type;
 }
 function trackerSetFilter(f) { state.trackerFilter = f; renderTrackerList(); }
-function trackerRowHtml(r, idx, flash) {
+/* Карточка заявки для сетки: фото кампуса, название, локация, дедлайн,
+   статус-дропдаун и реальный прогресс по чек-листу документов
+   (TRACKER_DOCS — те же галочки, что в «Плане по датам»). */
+function apCardHtml(r, idx, flash) {
   const { u, entry, meta } = r;
   const active = isActiveRow(r);
   const ru = state.lang === 'ru';
+  const done = docsDone(entry);
+  const pct = Math.round(done / TRACKER_DOCS.length * 100);
   return `
-  <article class="app-row app-row-lite ${flash === u.id + ':card' ? 'flash-land' : ''}" style="--i:${idx}">
-    <div class="app-row-main">
-      <button class="app-thumb uni-visual-host" onclick="viewUniversity(${u.id})" aria-label="${u.name}">${uniVisual(u)}</button>
-      <div class="app-info" onclick="viewUniversity(${u.id})">
-        <div class="app-title"><h4>${u.name}</h4></div>
-        <div class="app-meta">${u.city}, ${cName(u.country)}</div>
+  <article class="ap-card ${flash === u.id + ':card' ? 'flash-land' : ''}" style="--i:${idx}">
+    <button class="ap-media uni-visual-host" onclick="viewUniversity(${u.id})" aria-label="${esc2(u.name)}">
+      ${uniVisual(u)}
+      <span class="ap-cover-badge k-${u._reality}">${chanceLabel(u._reality)}</span>
+    </button>
+    <div class="ap-body">
+      <h3 class="ap-name" onclick="viewUniversity(${u.id})">${esc2(u.name)}</h3>
+      <p class="ap-loc">${esc2(u.city)}, ${esc2(cName(u.country))}</p>
+      ${active
+        ? `<div class="ap-dl u-${urgencyClass(meta.daysLeft)}">
+             <span class="ap-k">${ru ? 'Дедлайн' : 'Deadline'}</span>
+             <b>${ru ? '≈ ' : '~'}${fmtDeadlineDate(meta.date)}</b>
+             <span class="ap-d">${deadlineTypeLabel(meta.type)} · ${shortDays(meta.daysLeft)}${meta.missedThisCycle ? ' · ' + (ru ? 'цикл прошёл' : 'this cycle passed') : ''}</span>
+           </div>`
+        : `<div class="ap-dl is-done">
+             <span class="ap-k">${ru ? 'Статус' : 'Status'}</span>
+             <b>${t('status_' + entry.status)}</b>
+           </div>`}
+      <div class="ap-prog">
+        <div class="ap-prog-top"><span>${ru ? 'Документы' : 'Documents'}</span><b>${done}/${TRACKER_DOCS.length}</b></div>
+        <div class="ap-bar"><i style="width:${pct}%"></i></div>
       </div>
-      <div class="app-side">
-        ${active
-          ? `<div class="app-deadline u-${urgencyClass(meta.daysLeft)}"><b>≈ ${fmtDeadlineDate(meta.date)}</b><span>${ru ? 'ориентировочно · ' : 'estimated · '}${deadlineTypeLabel(meta.type)} · ${shortDays(meta.daysLeft)}${meta.missedThisCycle ? (ru ? ' · дедлайн этого цикла прошёл' : ' · this cycle\u00A0has passed') : ''}</span></div>`
-          : `<div class="app-deadline is-done"><b>${t('status_' + entry.status)}</b></div>`}
-        <label class="status-pill s-${entry.status}">
-          <i class="sp-dot"></i><span>${t('status_' + entry.status)}</span>${ICONS.chevronDown}
-          <select onchange="trackerSetStatusFlash(${u.id}, this.value)" aria-label="${ru ? 'Статус заявки' : 'Application status'}">
-            ${TRACKER_STATUSES.map(s => `<option value="${s}" ${entry.status === s ? 'selected' : ''}>${t('status_' + s)}</option>`).join('')}
-          </select>
-        </label>
-      </div>
+      <label class="status-pill s-${entry.status}">
+        <i class="sp-dot"></i><span>${t('status_' + entry.status)}</span>${ICONS.chevronDown}
+        <select onchange="trackerSetStatusFlash(${u.id}, this.value)" aria-label="${ru ? 'Статус заявки' : 'Application status'}">
+          ${TRACKER_STATUSES.map(s => `<option value="${s}" ${entry.status === s ? 'selected' : ''}>${t('status_' + s)}</option>`).join('')}
+        </select>
+      </label>
     </div>
   </article>`;
+}
+
+/* Правая колонка заявок: ближайшие дедлайны, реальный прогресс подготовки
+   (чек-лист документов) и следующие шаги из milestones. Никаких
+   синтетических процентов эссе и «напоминаний из воздуха». */
+function appRailHtml(rows) {
+  const ru = state.lang === 'ru';
+  const active = rows.filter(isActiveRow).sort((a, b) => a.meta.daysLeft - b.meta.daysLeft);
+  const upcoming = active.slice(0, 4);
+  const counts = {};
+  TRACKER_STATUSES.forEach(s => { counts[s] = rows.filter(r => r.entry.status === s).length; });
+  const docsTotal = rows.length * TRACKER_DOCS.length;
+  const docsReady = rows.reduce((s, r) => s + docsDone(r.entry), 0);
+  const readyPct = docsTotal ? Math.round(docsReady / docsTotal * 100) : 0;
+  const next = rows.map(r => { const a = nextActionFor(r); return a ? { ...a, entry: r.entry } : null; })
+    .filter(Boolean).sort((a, b) => a.date - b.date).slice(0, 3);
+
+  return `
+    <div class="rail-card">
+      <div class="rail-head">
+        <h4 class="rail-title">${ru ? 'Ближайшие дедлайны' : 'Upcoming deadlines'}</h4>
+        ${active.length ? `<button class="rail-link" onclick="setTrackerView('roadmap')">${ru ? 'Весь план' : 'Full plan'}</button>` : ''}
+      </div>
+      ${upcoming.length ? `<ul class="rail-dl">${upcoming.map(r => `
+        <li class="u-${urgencyClass(r.meta.daysLeft)}">
+          <button class="rd-open" onclick="viewUniversity(${r.u.id})">
+            <span class="rd-date">${fmtDeadlineDate(r.meta.date)}</span>
+            <span class="rd-body"><b>${esc2(r.u.name)}</b><span>${shortDays(r.meta.daysLeft)} · ${deadlineTypeLabel(r.meta.type)}</span></span>
+          </button>
+        </li>`).join('')}</ul>`
+        : `<p class="rail-empty">${ru ? 'Активных заявок нет — все поданы.' : 'No active applications — everything is submitted.'}</p>`}
+      <p class="rail-note">${ru ? 'Дедлайны ориентировочные: точные даты — на сайте вуза.' : 'Deadlines are estimates — check exact dates on the university site.'}</p>
+    </div>
+    <div class="rail-card">
+      <h4 class="rail-title">${ru ? 'Прогресс подготовки' : 'Progress overview'}</h4>
+      <div class="rl-big"><b>${docsReady}/${docsTotal}</b><span>${ru ? 'документов отмечено' : 'documents checked'}</span></div>
+      <div class="ap-bar is-big"><i style="width:${readyPct}%"></i></div>
+      <div class="rl-mix">
+        ${TRACKER_STATUSES.map(s => `<div class="rl-mix-row"><span class="rl-mix-k"><i class="af-dot s-${s}"></i>${t('status_' + s)}</span><span class="rl-mix-bar"><i class="v-${s}" style="width:${Math.round(counts[s] / Math.max(1, rows.length) * 100)}%"></i></span><b>${counts[s]}</b></div>`).join('')}
+      </div>
+    </div>
+    <div class="rail-card">
+      <h4 class="rail-title">${ru ? 'Следующие шаги' : 'Next actions'}</h4>
+      ${next.length ? `<ul class="rail-next">${next.map(a => `
+        <li>
+          <span class="rn-u">${esc2(a.u.name)}</span>
+          <span class="rn-a">${t('roadmap_' + a.key)} · ${ru ? 'до ' : 'by '}${fmtDeadlineDate(a.date)}</span>
+        </li>`).join('')}</ul>`
+        : `<p class="rail-empty">${ru ? 'Всё по чек-листу закрыто.' : 'Everything on the checklist is done.'}</p>`}
+    </div>`;
 }
 
 function trackerSummaryHtml(rows) {
@@ -6027,25 +6099,33 @@ function renderTrackerList() {
   const rows = trackerRows();
   const enter = trackerEnter; trackerEnter = false;
   const flash = trackerFlash; trackerFlash = null;
+  const ru = state.lang === 'ru';
   const f = state.trackerFilter || 'all';
   const counts = {}; TRACKER_STATUSES.forEach(s => { counts[s] = rows.filter(r => r.entry.status === s).length; });
   const shown = rows.filter(r => f === 'all' || r.entry.status === f)
     .sort((a, b) => TRACKER_STATUSES.indexOf(a.entry.status) - TRACKER_STATUSES.indexOf(b.entry.status) || a.meta.daysLeft - b.meta.daysLeft);
   const chip = (key, label, n) => `<button class="app-filter ${f === key ? 'active' : ''}" aria-pressed="${f === key}" onclick="trackerSetFilter('${key}')">${key !== 'all' ? `<i class="af-dot s-${key}"></i>` : ''}${label}<b>${n}</b></button>`;
   document.getElementById('content').innerHTML = `
-    <div class="content-header">
-      <div><h1 class="content-title">${t('tracker_title')}</h1><p class="content-sub">${t('tracker_sub', state.liked.length)}</p></div>
+    <div class="pg-head">
+      <div>
+        <h1 class="content-title">${t('tab_tracker')}</h1>
+        <p class="content-sub">${ru ? 'Статусы, дедлайны и подготовка — в одном месте.' : 'Statuses, deadlines and preparation in one place.'}</p>
+      </div>
+      ${rows.length ? `<div class="pg-count"><b>${rows.length}</b><span>${ru ? 'заявок' : 'applications'}</span></div>` : ''}
     </div>
     ${trackerTabs()}
     ${rows.length === 0 ? trackerEmptyHtml('empty_tracker', true) : `
-    <div class="app-board ${enter ? 'tr-enter' : ''}">
-      <div class="app-filters">
-        ${chip('all', state.lang === 'ru' ? 'Все' : 'All', rows.length)}
-        ${TRACKER_STATUSES.map(s => chip(s, t('status_' + s), counts[s])).join('')}
+    <div class="pg-layout ${enter ? 'tr-enter' : ''}">
+      <div class="pg-main">
+        <div class="app-filters">
+          ${chip('all', ru ? 'Все' : 'All', rows.length)}
+          ${TRACKER_STATUSES.map(s => chip(s, t('status_' + s), counts[s])).join('')}
+        </div>
+        ${shown.length
+          ? `<div class="ap-grid">${shown.map((r, i) => apCardHtml(r, i, flash)).join('')}</div>`
+          : `<div class="bcol-empty">${t('board_empty_' + f)}</div>`}
       </div>
-      <div class="app-list">
-        ${shown.length ? shown.map((r, i) => trackerRowHtml(r, i, flash)).join('') : `<div class="bcol-empty">${t('board_empty_' + f)}</div>`}
-      </div>
+      <aside class="pg-rail">${appRailHtml(rows)}</aside>
     </div>`}`;
 }
 
@@ -6278,36 +6358,138 @@ function renderPremium() {
 /* Пилюля «Premium» в шапке экранов (видна и на мобильном, где боковой панели нет) */
 function injectPremiumPill() {
   if (state.isPremium || state.screen === 'premium') return;
-  const h = document.querySelector('#content .content-header');
+  // .pg-head — шапка Liked Universities / Applications (сетка «контент + сводка»),
+  // .content-header — шапка остальных экранов. Пилюля нужна на всех.
+  const h = document.querySelector('#content .content-header, #content .pg-head');
   if (!h || h.querySelector('.pm-pill')) return;
   h.insertAdjacentHTML('beforeend', `<button class="pm-pill" onclick="go('premium')">${ICONS.spark}<span>Premium</span></button>`);
 }
 
 
+function setMatchSort(v) { state.matchSort = v; renderMatches(); }
+
+/* Академические теги карточки — две самые сильные области вуза из каталога
+   (uniData(...).strengths). Специальности не выдумываем: если в данных нет
+   оценок по направлениям, теги просто не показываем. */
+function academicTags(u, n = 2) {
+  const d = uniData(u);
+  if (!d || !d.strengths) return [];
+  return DIRS.slice()
+    .filter(k => (d.strengths[k] || 0) >= 60)
+    .sort((a, b) => (d.strengths[b] || 0) - (d.strengths[a] || 0))
+    .slice(0, n);
+}
+
+function likedCardHtml(u, idx) {
+  const ru = state.lang === 'ru';
+  const tags = academicTags(u);
+  return `
+    <article class="lk-card reveal" style="--i:${idx}" tabindex="0" role="button"
+      aria-label="${esc2(u.name)}"
+      onclick="viewUniversity(${u.id})"
+      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();viewUniversity(${u.id});}">
+      <div class="lk-media uni-visual-host">
+        ${uniVisual(u)}
+        <span class="lk-match"><b class="score-count" data-target="${u._match}">0</b><i>${ru ? 'совпадение' : 'match'}</i></span>
+      </div>
+      <div class="lk-body">
+        <div class="lk-top">
+          <h3 class="lk-name">${esc2(u.name)}</h3>
+          <span class="lk-reality k-${u._reality}">${chanceLabel(u._reality)}</span>
+        </div>
+        <p class="lk-loc">${esc2(u.city)}, ${esc2(cName(u.country))}${uniFactsLine(u) ? ' · ' + esc2(uniFactsLine(u)) : ''}</p>
+        ${tags.length ? `<div class="lk-tags">${tags.map(k => `<span class="lk-tag">${dirLabel(k)}</span>`).join('')}</div>` : ''}
+        <div class="lk-foot">
+          ${grantBadge(u)}
+          <span class="lk-open">${ru ? 'Открыть' : 'Open'}${ICONS.arrowRight}</span>
+        </div>
+      </div>
+    </article>`;
+}
+
+/* Правая сводка списка: только счётчики по уже сохранённым вузам
+   (совпадение, распределение шансов, статус финансирования из каталога). */
+function likedRailHtml() {
+  const ru = state.lang === 'ru';
+  const items = state.liked;
+  const n = items.length;
+  if (!n) return '';
+  const mix = { Likely: 0, Target: 0, Reach: 0 };
+  items.forEach(u => { mix[u._reality] = (mix[u._reality] || 0) + 1; });
+  const avg = Math.round(items.reduce((s, u) => s + (u._match || 0), 0) / n);
+  const verified = items.filter(u => grantKeyOf(u) !== 'unknown').length;
+  const maxMix = Math.max(1, mix.Likely, mix.Target, mix.Reach);
+  const mixRow = k => `<div class="rl-mix-row">
+      <span class="rl-mix-k k-${k}">${chanceLabel(k)}</span>
+      <span class="rl-mix-bar"><i class="k-${k}" style="width:${Math.round(mix[k] / maxMix * 100)}%"></i></span>
+      <b>${mix[k]}</b>
+    </div>`;
+  return `
+    <div class="rail-card">
+      <h4 class="rail-title">${ru ? 'Короткий список' : 'Shortlist'}</h4>
+      <div class="rl-big"><b>${n}</b><span>${ru ? (n === 1 ? 'вуз сохранён' : 'вузов сохранено') : (n === 1 ? 'university saved' : 'universities saved')}</span></div>
+      <div class="rl-kv"><span>${ru ? 'Среднее совпадение' : 'Average match'}</span><b>${avg}%</b></div>
+      <div class="rl-mix">${mixRow('Likely')}${mixRow('Target')}${mixRow('Reach')}</div>
+      <p class="rail-note">${ru ? 'Сколько вузов в каждой категории шансов.' : 'How the saved list splits by admission chance.'}</p>
+    </div>
+    <div class="rail-card">
+      <h4 class="rail-title">${ru ? 'Финансирование' : 'Funding checks'}</h4>
+      <div class="rl-fund"><span class="rl-fund-dot is-ok"></span><span>${ru ? 'Полное подтверждено' : 'Full ride confirmed'}</span><b>${verified}</b></div>
+      <div class="rl-fund"><span class="rl-fund-dot is-no"></span><span>${ru ? 'Не подтверждено' : 'Not confirmed'}</span><b>${n - verified}</b></div>
+      <p class="rail-note">${ru ? 'По данным каталога Admitly. Суммы и условия уточняй на сайте вуза.' : 'Based on the Admitly catalog. Confirm amounts on the university site.'}</p>
+    </div>`;
+}
+
 function renderMatches() {
-  let list = state.liked.slice().sort((a, b) => b._match - a._match);
+  const ru = state.lang === 'ru';
+  const total = state.liked.length;
+  const sort = state.matchSort || 'match';
+  const counts = { all: total, Likely: 0, Target: 0, Reach: 0 };
+  state.liked.forEach(u => { counts[u._reality] = (counts[u._reality] || 0) + 1; });
+
+  let list = state.liked.slice();
+  if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+  else if (sort === 'deadline') list.sort((a, b) => estimateDeadline(a).date - estimateDeadline(b).date);
+  else list.sort((a, b) => b._match - a._match);
   if (state.matchFilter !== 'all') list = list.filter(u => u._reality === state.matchFilter);
 
+  const emptyAll = `<div class="empty-state">
+      <svg class="empty-illustration" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 21l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+      <p>${t('empty_matches')}</p>
+      <button class="btn btn-primary" onclick="go('discover')" style="margin-top:6px;">${t('to_discover')}</button>
+    </div>`;
+  const emptyFilter = `<div class="empty-state empty-filter">
+      <p>${ru ? 'В этой категории пока нет сохранённых вузов.' : 'No saved universities in this category yet.'}</p>
+      <button class="btn btn-ghost" onclick="setMatchFilter('all')" style="margin-top:6px;">${ru ? 'Показать все' : 'Show all'}</button>
+    </div>`;
+
   document.getElementById('content').innerHTML = `
-    <div class="content-header">
-      <div><h1 class="content-title">${t('your_matches_title')}</h1><p class="content-sub">${t('matches_sub', state.liked.length)}</p></div>
+    <div class="pg-head">
+      <div>
+        <h1 class="content-title">${t('your_matches_title')}</h1>
+        <p class="content-sub">${ru ? 'Сохранённые вузы, которые подошли под твой профиль.' : 'Saved universities that fit your profile.'}</p>
+      </div>
+      ${total ? `<div class="pg-count"><b>${total}</b><span>${ru ? 'в списке' : 'saved'}</span></div>` : ''}
     </div>
-    <div class="filter-tabs">
-      ${['all', 'Reach', 'Target', 'Likely'].map(f => `<button class="filter-tab ${state.matchFilter === f ? 'active' : ''}" onclick="setMatchFilter('${f}')">${f === 'all' ? t('filter_all') : chanceLabel(f)}</button>`).join('')}
-    </div>
-    ${list.length === 0 ? `<div class="empty-state">
-        <svg class="empty-illustration" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 21l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
-        <p>${t('empty_matches')}</p>
-        <button class="btn btn-primary" onclick="go('discover')" style="margin-top:6px;">${t('to_discover')}</button>
-      </div>` :
-      list.map(u => `
-        <div class="match-list-row reveal" onclick="viewUniversity(${u.id})">
-          <div class="match-thumb uni-visual-host">${uniVisual(u)}</div>
-          <div class="match-info"><h4>${u.name}</h4><div class="loc">${u.city}, ${cName(u.country)}${uniFactsLine(u) ? ' · ' + uniFactsLine(u) : ''}</div><p class="match-desc">${uniTagline(u)}</p>${grantBadge(u)}</div>
-          <div class="match-score-block"><div class="v score-count" data-target="${u._match}">0%</div><div class="l">${state.lang === 'ru' ? 'совпадение' : 'match'}</div></div>
-          <span class="badge badge-${u._reality}">${chanceLabel(u._reality)}</span>
-        </div>`).join('')
-    }`;
+    ${total === 0 ? emptyAll : `
+    <div class="pg-layout">
+      <div class="pg-main">
+        <div class="pg-tools">
+          <div class="filter-tabs">
+            ${['all', 'Reach', 'Target', 'Likely'].map(f => `<button class="filter-tab ${state.matchFilter === f ? 'active' : ''}" onclick="setMatchFilter('${f}')">${f === 'all' ? t('filter_all') : chanceLabel(f)}<span class="ft-n">${counts[f] || 0}</span></button>`).join('')}
+          </div>
+          <label class="pg-sort">${ICONS.sliders}
+            <select onchange="setMatchSort(this.value)" aria-label="${ru ? 'Сортировка списка' : 'Sort list'}">
+              <option value="match" ${sort === 'match' ? 'selected' : ''}>${ru ? 'Сначала совпадение' : 'Best match'}</option>
+              <option value="deadline" ${sort === 'deadline' ? 'selected' : ''}>${ru ? 'Ближайший дедлайн' : 'Nearest deadline'}</option>
+              <option value="name" ${sort === 'name' ? 'selected' : ''}>${ru ? 'По названию' : 'Name A–Z'}</option>
+            </select>${ICONS.chevronDown}
+          </label>
+        </div>
+        ${list.length ? `<div class="uni-grid">${list.map(likedCardHtml).join('')}</div>` : emptyFilter}
+      </div>
+      <aside class="pg-rail">${likedRailHtml()}</aside>
+    </div>`}`;
   initScrollReveal();
   animateScoreCounters(document);
 }

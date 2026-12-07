@@ -11859,3 +11859,505 @@ html[data-theme="dark"] .avatar {
 html[data-theme="dark"] .lp-screen-avatar {
   background-image: url('assets/admitly-mark-light.png');
 }
+
+/* ============================================================
+   LIKED UNIVERSITIES + APPLICATIONS — сетка карточек и сводка
+   ------------------------------------------------------------
+   Только эти два экрана (renderMatches / renderTrackerList).
+   Каркас один: заголовок с счётчиком → «контент + правая сводка».
+   Всё на существующих токенах (--surface, --border, --primary,
+   --ink, --font-num), поэтому светлая/тёмная темы работают сами.
+   Никаких новых акцентных цветов, градиентов и «стеклянных» панелей.
+   ============================================================ */
+
+.pg-head {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+/* Счётчик прижат вправо; Premium-пилюля (injectPremiumPill) добавляется
+   следом за ним тем же рядом, без отдельной обёртки. */
+.pg-head .pg-count { margin-left: auto; }
+.pg-head .pm-pill { margin-top: 2px; }
+.pg-count {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  align-self: center;
+}
+.pg-count b {
+  font-family: var(--font-num);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.pg-count span { font-size: 12.5px; color: var(--ink-faint); }
+
+.pg-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 296px;
+  gap: 22px;
+  align-items: start;
+}
+.pg-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.pg-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: sticky;
+  top: 20px;
+  min-width: 0;
+}
+
+/* Панель инструментов над сеткой: фильтры слева, сортировка справа */
+.pg-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pg-tools .filter-tabs { margin: 0; }
+.filter-tab .ft-n {
+  margin-left: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+.filter-tab.active .ft-n { color: rgba(255, 255, 255, .78); }
+
+.pg-sort {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.pg-sort > svg:first-child { width: 15px; height: 15px; flex: none; }
+.pg-sort > svg:last-child {
+  position: absolute;
+  right: 10px;
+  width: 13px;
+  height: 13px;
+  pointer-events: none;
+  color: var(--ink-faint);
+}
+.pg-sort select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  padding-right: 20px;
+  cursor: pointer;
+}
+.pg-sort:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- Сетка Liked Universities ---------- */
+.uni-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.lk-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.lk-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+  box-shadow: 0 12px 26px -18px rgba(11, 22, 40, .45);
+}
+.lk-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.lk-media { height: 148px; border-radius: 0; }
+.lk-media .uni-photo { transition: opacity .5s ease; }
+.lk-match {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: rgba(11, 22, 40, .78);
+  color: #fff;
+  backdrop-filter: blur(6px);
+}
+.lk-match b { font-family: var(--font-num); font-size: 16px; font-weight: 600; line-height: 1; }
+.lk-match i {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  opacity: .72;
+}
+
+.lk-body { display: flex; flex-direction: column; gap: 7px; padding: 14px 16px 15px; flex: 1; }
+.lk-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.lk-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.01em;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lk-loc { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
+.lk-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.lk-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--primary-dark);
+  background: var(--primary-100);
+  border-radius: 6px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+.lk-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lk-foot .uni-grant {
+  background: transparent;
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+.lk-foot .uni-grant svg { color: var(--ink-faint); }
+.lk-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--primary);
+  white-space: nowrap;
+  margin-left: auto;
+}
+.lk-open svg { width: 13px; height: 13px; }
+
+/* Метки шансов (Reach / Target / Likely) — цвет как в остальном продукте */
+.lk-reality, .ap-cover-badge, .rl-mix-k.k-Likely {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.lk-reality, .ap-cover-badge {
+  padding: 5px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  flex: none;
+}
+.lk-reality.k-Likely, .ap-cover-badge.k-Likely { background: var(--likely-bg); color: var(--likely); }
+.lk-reality.k-Target, .ap-cover-badge.k-Target { background: var(--target-bg); color: var(--target); }
+.lk-reality.k-Reach, .ap-cover-badge.k-Reach { background: var(--reach-bg); color: var(--reach); }
+.ap-cover-badge {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  background-color: rgba(255, 255, 255, .94);
+}
+
+/* ---------- Сетка Applications ---------- */
+.ap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.ap-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  animation: fadeInUp .3s cubic-bezier(.16, 1, .3, 1) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.ap-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
+  box-shadow: 0 10px 24px -18px rgba(11, 22, 40, .4);
+}
+.ap-media {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 124px;
+  padding: 0;
+  border: 0;
+  background: var(--border);
+  cursor: pointer;
+}
+.ap-body { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 15px; flex: 1; }
+.ap-name {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.01em;
+  color: var(--ink);
+  cursor: pointer;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ap-name:hover { color: var(--primary-dark); }
+.ap-loc { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
+
+.ap-dl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.ap-k {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.ap-dl b { font-family: var(--font-num); font-size: 14px; font-weight: 600; color: var(--ink); }
+.ap-dl .ap-d { font-size: 11.5px; color: var(--ink-faint); }
+.ap-dl.u-soon b { color: var(--target); }
+.ap-dl.u-urgent b, .ap-dl.u-overdue b { color: var(--reach); }
+.ap-dl.is-done b { color: var(--primary-dark); }
+
+.ap-prog { display: flex; flex-direction: column; gap: 6px; }
+.ap-prog-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-faint);
+}
+.ap-prog-top b { font-family: var(--font-num); color: var(--ink-soft); }
+.ap-bar {
+  height: 5px;
+  border-radius: 100px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  overflow: hidden;
+}
+.ap-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 100px;
+  background: var(--primary);
+  transition: width .3s ease;
+}
+.ap-bar.is-big { height: 8px; margin: 2px 0 12px; }
+.ap-card .status-pill { margin-top: auto; align-self: flex-start; }
+
+/* ---------- Правая сводка ---------- */
+.rail-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 15px 16px;
+}
+.rail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rail-title {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -.005em;
+}
+.rail-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--primary);
+  cursor: pointer;
+}
+.rail-link:hover { color: var(--primary-dark); }
+.rail-note {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+.rail-empty { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-faint); }
+
+.rl-big { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 6px; }
+.rl-big b { font-family: var(--font-num); font-size: 25px; font-weight: 600; color: var(--ink); line-height: 1.1; }
+.rl-big span { font-size: 12.5px; color: var(--ink-soft); }
+
+.rl-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.rl-kv b { font-family: var(--font-num); font-size: 14px; color: var(--ink); }
+
+.rl-mix { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
+.rl-mix-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.rl-mix-k { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rl-mix-bar {
+  height: 6px;
+  border-radius: 100px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  overflow: hidden;
+}
+.rl-mix-bar i { display: block; height: 100%; border-radius: 100px; background: var(--primary); }
+.rl-mix-bar i.k-Likely { background: var(--likely); }
+.rl-mix-bar i.k-Target { background: var(--target); }
+.rl-mix-bar i.k-Reach { background: var(--reach); }
+.rl-mix-bar i.v-not_started { background: #98A2B3; }
+.rl-mix-bar i.v-in_progress { background: #D69E2E; }
+.rl-mix-bar i.v-submitted { background: #2FA36B; }
+.rl-mix-bar i.v-decision { background: #8B5CF6; }
+.rl-mix-row b {
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rl-fund {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.rl-fund + .rl-fund { border-top: 1px solid var(--border); }
+.rl-fund b { margin-left: auto; font-family: var(--font-num); font-size: 14px; color: var(--ink); }
+.rl-fund-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.rl-fund-dot.is-ok { background: var(--like); }
+.rl-fund-dot.is-no { background: #98A2B3; }
+
+.rail-dl { list-style: none; margin: 10px 0 0; padding: 0; }
+.rail-dl li + li { border-top: 1px solid var(--border); }
+.rd-open {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  padding: 9px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.rd-open:hover .rd-body b { color: var(--primary-dark); }
+.rd-date {
+  font-family: var(--font-num);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  padding-top: 1px;
+}
+.rail-dl li.u-soon .rd-date { color: var(--target); }
+.rail-dl li.u-urgent .rd-date, .rail-dl li.u-overdue .rd-date { color: var(--reach); }
+.rd-body { min-width: 0; }
+.rd-body b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd-body span { font-size: 11.5px; color: var(--ink-faint); }
+
+.rail-next { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.rail-next li { display: flex; flex-direction: column; gap: 2px; }
+.rn-u { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.rn-a { font-size: 11.5px; color: var(--ink-faint); }
+
+.empty-filter { padding: 46px 20px; }
+
+/* ---------- Адаптив ----------
+   Правая сводка уходит под контент, как только колонке карточек
+   становится тесно; сами сетки схлопываются в одну колонку на телефоне. */
+@media (max-width: 1240px) {
+  .pg-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .pg-rail {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+@media (max-width: 1024px) {
+  .uni-grid, .ap-grid { grid-template-columns: minmax(0, 1fr); }
+  .lk-media, .ap-media { height: 132px; }
+}
+@media (max-width: 700px) {
+  .pg-rail { grid-template-columns: minmax(0, 1fr); }
+  .pg-head { margin-bottom: 14px; }
+  .pg-tools .filter-tabs { width: 100%; }
+  .pg-sort { width: 100%; justify-content: flex-start; }
+  .pg-sort select { flex: 1; }
+  .lk-media, .ap-media { height: 148px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-card, .lk-card { animation: none !important; transition: none !important; }
+}
